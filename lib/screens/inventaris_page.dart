@@ -18,7 +18,11 @@ class _InventarisPageState extends State<InventarisPage> {
   final TextEditingController _cariController = TextEditingController();
   String _pencarian = '';
   String _kategoriDipilih = 'Semua';
-  late final Stream<List<MenuWarteg>> _menuStream;
+  // Menyimpan ID yang sudah berhasil dihapus agar kartu langsung hilang,
+  // termasuk ketika event DELETE tidak diteruskan oleh Supabase Realtime.
+  final Set<int> _menuDihapusLokal = <int>{};
+  late Stream<List<MenuWarteg>> _menuStream;
+  int _streamRevision = 0;
 
   static final _rupiah = NumberFormat.currency(
     locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0,
@@ -58,6 +62,7 @@ class _InventarisPageState extends State<InventarisPage> {
       ),
       body: SafeArea(
         child: StreamBuilder<List<MenuWarteg>>(
+          key: ValueKey(_streamRevision),
           stream: _menuStream,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
@@ -69,7 +74,12 @@ class _InventarisPageState extends State<InventarisPage> {
               );
             }
 
-            final semua = snapshot.data!;
+            // Saring ID yang sudah berhasil dihapus dari database.
+            // Ini memastikan UI langsung konsisten walaupun stream DELETE
+            // tidak mengirim event ke client (misalnya karena kebijakan RLS).
+            final semua = snapshot.data!
+                .where((menu) => !_menuDihapusLokal.contains(menu.id))
+                .toList();
             final totalStok = semua.fold<int>(0, (sum, m) => sum + m.stok);
             final stokMenipis = semua.where((m) => m.stok <= 5).length;
             final hasilCari = semua.where((m) {
@@ -459,7 +469,17 @@ class _InventarisPageState extends State<InventarisPage> {
     if (setuju != true) return;
     try {
       await _service.hapusMenu(menu.id);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (!mounted) return;
+      // Database sudah mengonfirmasi penghapusan. Perbarui state lokal agar
+      // kartu, statistik, dan hasil pencarian langsung ikut berubah.
+      setState(() {
+        _menuDihapusLokal.add(menu.id);
+        // Paksa StreamBuilder berlangganan ulang agar snapshot terbaru
+        // dari Supabase dibaca kembali setelah penghapusan.
+        _streamRevision++;
+        _menuStream = _service.pantauMenu();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${menu.namaMenu} berhasil dihapus.')),
       );
     } catch (e) {

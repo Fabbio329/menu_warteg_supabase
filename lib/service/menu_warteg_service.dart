@@ -54,7 +54,21 @@ class MenuWartegService {
   }
 
   Future<void> hapusMenu(int id) async {
-    await _client.from('menu_warteg').delete().eq('id', id);
+  try {
+    final result = await _client
+        .from('menu_warteg')
+        .delete()
+        .eq('id', id)
+        .select('id');
+
+    if (result.isEmpty) {
+      throw Exception(
+        'Menu tidak ditemukan atau tidak berhasil dihapus.'
+      );
+    }
+  } catch (e) {
+    throw Exception('Gagal menghapus menu: $e');
+  }
   }
 
   Future<String> unggahFoto(File file) async {
