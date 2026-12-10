@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -25,7 +25,8 @@ class _FormMenuPageState extends State<FormMenuPage> {
   final _picker = ImagePicker();
   String _kategori = 'Lauk';
   String? _fotoLama;
-  File? _fotoBaru;
+  Uint8List? _fotoBaruBytes;
+  String? _namaFileFoto;
   bool _menyimpan = false;
 
   static const _kategoriList = ['Lauk', 'Sayuran', 'Gorengan', 'Sambal', 'Minuman'];
@@ -54,13 +55,30 @@ class _FormMenuPageState extends State<FormMenuPage> {
   }
 
   Future<void> _pilihFoto() async {
-    final result = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 82, maxWidth: 1400);
-    if (result != null && mounted) setState(() => _fotoBaru = File(result.path));
+    final result = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 82,
+      maxWidth: 1400,
+    );
+    if (result == null) return;
+
+    // Baca bytes segera setelah foto dipilih. Jangan menyimpan path cache
+    // image_picker karena file scaled_* dapat hilang sebelum proses upload.
+    try {
+      final bytes = await result.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _fotoBaruBytes = bytes;
+        _namaFileFoto = result.name;
+      });
+    } catch (e) {
+      if (mounted) _pesan('Tidak dapat membaca foto yang dipilih: $e');
+    }
   }
 
   Future<void> _simpan() async {
     if (!_formKey.currentState!.validate()) return;
-    if (!_modeEdit && _fotoBaru == null) {
+    if (!_modeEdit && _fotoBaruBytes == null) {
       _pesan('Pilih foto makanan terlebih dahulu.');
       return;
     }
@@ -68,7 +86,12 @@ class _FormMenuPageState extends State<FormMenuPage> {
     setState(() => _menyimpan = true);
     try {
       var foto = _fotoLama ?? '';
-      if (_fotoBaru != null) foto = await widget.service.unggahFoto(_fotoBaru!);
+      if (_fotoBaruBytes != null) {
+        foto = await widget.service.unggahFoto(
+          _fotoBaruBytes!,
+          _namaFileFoto ?? 'menu.jpg',
+        );
+      }
 
       final harga = double.parse(_harga.text.trim().replaceAll('.', '').replaceAll(',', '.'));
       final stok = int.parse(_stok.text.trim());
@@ -159,8 +182,8 @@ class _FormMenuPageState extends State<FormMenuPage> {
                 child: SizedBox(
                   height: 190,
                   width: double.infinity,
-                  child: _fotoBaru != null
-                      ? Image.file(_fotoBaru!, fit: BoxFit.cover)
+                  child: _fotoBaruBytes != null
+                      ? Image.memory(_fotoBaruBytes!, fit: BoxFit.cover)
                       : (_fotoLama != null && existingIsUrl)
                           ? Image.network(_fotoLama!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _placeholderFoto())
                           : (_fotoLama != null)

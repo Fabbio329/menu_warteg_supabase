@@ -21,8 +21,7 @@ class _InventarisPageState extends State<InventarisPage> {
   // Menyimpan ID yang sudah berhasil dihapus agar kartu langsung hilang,
   // termasuk ketika event DELETE tidak diteruskan oleh Supabase Realtime.
   final Set<int> _menuDihapusLokal = <int>{};
-  late Stream<List<MenuWarteg>> _menuStream;
-  int _streamRevision = 0;
+  late final Stream<List<MenuWarteg>> _menuStream;
 
   static final _rupiah = NumberFormat.currency(
     locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0,
@@ -62,7 +61,6 @@ class _InventarisPageState extends State<InventarisPage> {
       ),
       body: SafeArea(
         child: StreamBuilder<List<MenuWarteg>>(
-          key: ValueKey(_streamRevision),
           stream: _menuStream,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
@@ -472,13 +470,7 @@ class _InventarisPageState extends State<InventarisPage> {
       if (!mounted) return;
       // Database sudah mengonfirmasi penghapusan. Perbarui state lokal agar
       // kartu, statistik, dan hasil pencarian langsung ikut berubah.
-      setState(() {
-        _menuDihapusLokal.add(menu.id);
-        // Paksa StreamBuilder berlangganan ulang agar snapshot terbaru
-        // dari Supabase dibaca kembali setelah penghapusan.
-        _streamRevision++;
-        _menuStream = _service.pantauMenu();
-      });
+      setState(() => _menuDihapusLokal.add(menu.id));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${menu.namaMenu} berhasil dihapus.')),
       );

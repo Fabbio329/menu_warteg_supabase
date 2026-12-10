@@ -9,5 +9,5 @@ Future<void> main() async {
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.publishableKey,
   );
-  runApp(const OmowayApp());
+  runApp(const WartegApp());
 }

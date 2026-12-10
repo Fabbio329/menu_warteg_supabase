@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/menu_warteg.dart';
@@ -54,25 +54,13 @@ class MenuWartegService {
   }
 
   Future<void> hapusMenu(int id) async {
-  try {
-    final result = await _client
-        .from('menu_warteg')
-        .delete()
-        .eq('id', id)
-        .select('id');
-
-    if (result.isEmpty) {
-      throw Exception(
-        'Menu tidak ditemukan atau tidak berhasil dihapus.'
-      );
-    }
-  } catch (e) {
-    throw Exception('Gagal menghapus menu: $e');
-  }
+    await _client.from('menu_warteg').delete().eq('id', id);
   }
 
-  Future<String> unggahFoto(File file) async {
-    final extension = file.path.split('.').last.toLowerCase();
+  Future<String> unggahFoto(Uint8List bytes, String namaFile) async {
+    final extension = namaFile.contains('.')
+        ? namaFile.split('.').last.toLowerCase()
+        : 'jpg';
     final safeExtension = ['jpg', 'jpeg', 'png', 'webp'].contains(extension)
         ? extension
         : 'jpg';
@@ -82,9 +70,11 @@ class MenuWartegService {
       'webp' => 'image/webp',
       _ => 'image/jpeg',
     };
-    await _client.storage.from(bucketFoto).upload(
+
+    // Upload bytes langsung, tidak membaca ulang file cache image_picker.
+    await _client.storage.from(bucketFoto).uploadBinary(
       path,
-      file,
+      bytes,
       fileOptions: FileOptions(contentType: contentType),
     );
     return _client.storage.from(bucketFoto).getPublicUrl(path);
