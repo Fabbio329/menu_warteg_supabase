@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/menu_warteg.dart';
+import 'form_menu_page.dart';
 import '../service/menu_warteg_service.dart';
 import '../theme/app_colors.dart';
 
@@ -48,6 +49,13 @@ class _InventarisPageState extends State<InventarisPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.canvas,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _bukaFormTambah,
+        backgroundColor: AppColors.greenDark,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Tambah Menu', style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
       body: SafeArea(
         child: StreamBuilder<List<MenuWarteg>>(
           stream: _menuStream,
@@ -313,8 +321,7 @@ class _InventarisPageState extends State<InventarisPage> {
               tag: 'menu-${menu.id}',
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(15),
-                child: Image.asset(menu.fotoAsset, width: 94, height: 94, fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(width: 94, height: 94, color: AppColors.softGreen, child: const Icon(Icons.fastfood_rounded, color: AppColors.greenDark, size: 35))),
+                child: _gambarMenu(menu.fotoAsset, width: 94, height: 94),
               ),
             ),
             const SizedBox(width: 13),
@@ -340,7 +347,18 @@ class _InventarisPageState extends State<InventarisPage> {
               Text('${menu.stok}', style: TextStyle(color: habis || menipis ? AppColors.red : AppColors.greenDark, fontWeight: FontWeight.w900, fontSize: 22)),
               const Text('Porsi', style: TextStyle(color: AppColors.muted, fontSize: 10)),
               const SizedBox(height: 8),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted, size: 19),
+              PopupMenuButton<String>(
+                tooltip: 'Kelola menu',
+                icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
+                onSelected: (value) {
+                  if (value == 'edit') _bukaFormEdit(menu);
+                  if (value == 'hapus') _konfirmasiHapus(menu);
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_outlined, size: 19), SizedBox(width: 10), Text('Edit menu')])),
+                  PopupMenuItem(value: 'hapus', child: Row(children: [Icon(Icons.delete_outline, size: 19, color: AppColors.red), SizedBox(width: 10), Text('Hapus menu', style: TextStyle(color: AppColors.red))])),
+                ],
+              ),
             ]),
           ]),
         ),
@@ -359,7 +377,7 @@ class _InventarisPageState extends State<InventarisPage> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(5)))),
           const SizedBox(height: 18),
-          ClipRRect(borderRadius: BorderRadius.circular(20), child: Hero(tag: 'menu-${menu.id}', child: Image.asset(menu.fotoAsset, width: double.infinity, height: 190, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(height: 190, color: AppColors.softGreen, child: const Icon(Icons.fastfood, size: 60))))),
+          ClipRRect(borderRadius: BorderRadius.circular(20), child: Hero(tag: 'menu-${menu.id}', child: _gambarMenu(menu.fotoAsset, width: double.infinity, height: 190))),
           const SizedBox(height: 16),
           Text(menu.namaMenu, style: const TextStyle(color: AppColors.ink, fontSize: 22, fontWeight: FontWeight.w900)),
           const SizedBox(height: 5),
@@ -379,6 +397,76 @@ class _InventarisPageState extends State<InventarisPage> {
         ]),
       ),
     );
+  }
+
+
+  Widget _gambarMenu(String sumber, {required double width, required double height}) {
+    final isUrl = sumber.startsWith('http://') || sumber.startsWith('https://');
+    if (isUrl) {
+      return Image.network(
+        sumber,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _placeholderGambar(width, height),
+      );
+    }
+    return Image.asset(
+      sumber,
+      width: width,
+      height: height,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => _placeholderGambar(width, height),
+    );
+  }
+
+  Widget _placeholderGambar(double width, double height) => Container(
+    width: width,
+    height: height,
+    color: AppColors.softGreen,
+    child: const Icon(Icons.fastfood_rounded, color: AppColors.greenDark, size: 35),
+  );
+
+  Future<void> _bukaFormTambah() async {
+    await Navigator.push<bool>(context, MaterialPageRoute(
+      builder: (_) => FormMenuPage(service: _service),
+    ));
+  }
+
+  Future<void> _bukaFormEdit(MenuWarteg menu) async {
+    await Navigator.push<bool>(context, MaterialPageRoute(
+      builder: (_) => FormMenuPage(service: _service, menu: menu),
+    ));
+  }
+
+  Future<void> _konfirmasiHapus(MenuWarteg menu) async {
+    final setuju = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus menu?'),
+        content: Text('Menu "${menu.namaMenu}" akan dihapus dari database. Tindakan ini tidak dapat dibatalkan.'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Batal')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ya, hapus'),
+          ),
+        ],
+      ),
+    );
+    if (setuju != true) return;
+    try {
+      await _service.hapusMenu(menu.id);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${menu.namaMenu} berhasil dihapus.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menghapus menu: $e')),
+      );
+    }
   }
 
   Widget _errorState(String error) => Center(

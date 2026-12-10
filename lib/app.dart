@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'screens/inventaris_page.dart';
 import 'theme/app_colors.dart';
 
-class WartegApp extends StatelessWidget {
-  const WartegApp({super.key});
+class OmowayApp extends StatelessWidget {
+  const OmowayApp({super.key});
 
   @override
   Widget build(BuildContext context) {
